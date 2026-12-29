@@ -1,30 +1,13 @@
 <script setup>
 import { ref, nextTick, onMounted, onBeforeUnmount } from 'vue'
-import { resume } from './data/resume.js'
+import { resume, phoneHref } from './data/resume.js'
 
 const menuOpen = ref(false)
 const navEl = ref(null)
 const menuBtn = ref(null)
 const year = new Date().getFullYear()
-
-const phoneDigits = resume.phone.replace(/\D/g, '')
-const tel = phoneDigits.length === 10 ? `+1${phoneDigits}` : phoneDigits
-
-const foundYears = resume.work.flatMap((job) =>
-  [...job.period.matchAll(/\d{4}/g)].map((match) => Number(match[0])),
-)
-const yearsActive = foundYears.length ? year - Math.min(...foundYears) : null
-
-const place = resume.location.split(',')
-const city = place[0].trim()
-const region = (place.at(-1) || resume.location).trim()
-
-const stats = [
-  { value: String(resume.work.length), label: 'Roles' },
-  ...(yearsActive == null ? [] : [{ value: String(yearsActive), label: 'Years' }]),
-  { value: String(resume.skills.length), label: 'Skills' },
-  { value: region, label: city },
-]
+const tel = phoneHref(resume.phone)
+const nameParts = resume.name.split(' ')
 
 async function toggleMenu() {
   menuOpen.value = !menuOpen.value
@@ -70,6 +53,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
         </button>
 
         <nav id="site-nav" ref="navEl" class="site-nav" :class="{ open: menuOpen }" aria-label="Sections">
+          <a href="#summary" @click="closeMenu">Summary</a>
           <a href="#experience" @click="closeMenu">Experience</a>
           <a href="#education" @click="closeMenu">Education</a>
           <a href="#skills" @click="closeMenu">Skills</a>
@@ -83,7 +67,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
         <div class="wrap">
           <div class="identity-text">
             <h1 class="name">
-              <span v-for="(part, i) in resume.name.split(' ')" :key="i">{{ part }}</span>
+              <span v-for="(part, i) in nameParts" :key="part">{{ part }}{{ i < nameParts.length - 1 ? ' ' : '' }}</span>
             </h1>
             <p class="role-line">{{ resume.title }}</p>
           </div>
@@ -91,36 +75,43 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
             <li><a :href="`mailto:${resume.email}`">{{ resume.email }}</a></li>
             <li><a :href="`tel:${tel}`">{{ resume.phone }}</a></li>
             <li>{{ resume.location }}</li>
+            <li><a :href="resume.linkedin">LinkedIn</a></li>
+            <li><a :href="resume.github">GitHub</a></li>
           </ul>
         </div>
       </section>
 
-      <section class="stats" aria-label="Snapshot">
-        <ul class="wrap stats-row">
-          <li v-for="stat in stats" :key="stat.label">
-            <p class="fig">{{ stat.value }}</p>
-            <p class="stat-label">{{ stat.label }}</p>
-          </li>
-        </ul>
+      <section class="section" id="summary">
+        <div class="wrap">
+          <div class="section-head">
+            <h2 class="section-title">Summary</h2>
+          </div>
+          <p class="summary-copy">{{ resume.summary }}</p>
+        </div>
       </section>
 
       <section class="section" id="experience">
         <div class="wrap">
           <div class="section-head">
-            <p class="kicker">Work</p>
             <h2 class="section-title">Experience</h2>
           </div>
           <div class="entries">
-            <article v-for="job in resume.work" :key="`${job.company}-${job.period}`" class="entry">
+            <article v-for="job in resume.work" :key="`${job.company}-${job.role}-${job.period}`" class="entry">
               <div class="entry-head">
                 <div>
                   <h3 class="company">{{ job.company }}</h3>
                   <p class="role">
                     <span>{{ job.role }}</span>
-                    <span class="where">{{ job.location }}</span>
+                    <span class="where"><span class="sep"> · </span>{{ job.location }}</span>
                   </p>
+                  <p v-if="job.note" class="note">{{ job.note }}</p>
                 </div>
-                <p class="period">{{ job.period }}</p>
+                <p class="period">
+                  <time :datetime="job.start">{{ job.period.split(' – ')[0] }}</time>
+                  –
+                  <time v-if="job.end" :datetime="job.end">{{ job.period.split(' – ')[1] }}</time>
+                  <template v-else>Present</template>
+                </p>
               </div>
               <ul class="bullets">
                 <li v-for="(bullet, j) in job.bullets" :key="j">{{ bullet }}</li>
@@ -133,14 +124,13 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
       <section class="section" id="education">
         <div class="wrap">
           <div class="section-head">
-            <p class="kicker">Study</p>
             <h2 class="section-title">Education</h2>
           </div>
           <div class="entries">
             <article v-for="edu in resume.education" :key="edu.school" class="entry">
               <h3 class="company">{{ edu.school }}</h3>
               <p class="role">{{ edu.degree }}</p>
-              <p class="where edu-where">{{ edu.location }}</p>
+              <p class="where edu-where">{{ edu.location }} · <time :datetime="edu.year">{{ edu.year }}</time></p>
             </article>
           </div>
         </div>
@@ -149,21 +139,27 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
       <section class="section" id="skills">
         <div class="wrap">
           <div class="section-head">
-            <p class="kicker">Toolbox</p>
             <h2 class="section-title">Skills</h2>
           </div>
-          <ul class="skills">
-            <li v-for="skill in resume.skills" :key="skill">{{ skill }}</li>
-          </ul>
+          <div v-for="group in resume.skillGroups" :key="group.name" class="skill-group">
+            <h3 class="skill-group-name">{{ group.name }}</h3>
+            <ul class="skills">
+              <li v-for="skill in group.skills" :key="skill">{{ skill }}</li>
+            </ul>
+          </div>
         </div>
       </section>
 
       <section class="section cta" id="contact">
         <div class="wrap">
-          <p class="kicker">Contact</p>
-          <h2 class="section-title">Start a conversation</h2>
+          <h2 class="section-title">Contact</h2>
           <p class="cta-mail"><a :href="`mailto:${resume.email}`">{{ resume.email }}</a></p>
-          <p class="cta-place">{{ resume.location }}</p>
+          <p class="cta-place">{{ resume.phone }} · {{ resume.location }}</p>
+          <p class="cta-links">
+            <a :href="resume.linkedin">LinkedIn</a>
+            <span aria-hidden="true"> · </span>
+            <a :href="resume.github">GitHub</a>
+          </p>
           <div class="actions">
             <a class="btn" :href="`mailto:${resume.email}`">Email</a>
             <a class="btn btn-ghost" :href="`tel:${tel}`">Call</a>
@@ -178,6 +174,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
         <p class="footer-links">
           <a :href="`mailto:${resume.email}`">{{ resume.email }}</a>
           <a :href="`tel:${tel}`">{{ resume.phone }}</a>
+          <a :href="resume.linkedin">LinkedIn</a>
         </p>
         <p class="footer-year">© {{ year }}</p>
       </div>
@@ -452,6 +449,11 @@ a { color: inherit; }
 
 .name span { display: block; }
 
+.summary-copy {
+  max-width: 68ch;
+  color: var(--body);
+}
+
 .role-line {
   margin-top: 0.35rem;
   color: var(--ink);
@@ -553,7 +555,15 @@ a { color: inherit; }
   color: var(--muted);
 }
 
-.where::before { content: " · "; color: var(--rose); }
+.where { color: var(--muted); }
+
+.sep { color: var(--rose); }
+
+.note {
+  margin-top: 0.15rem;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
 
 .edu-where { margin-top: 0.15rem; color: var(--muted); }
 .edu-where::before { content: none; }
@@ -593,6 +603,15 @@ a { color: inherit; }
   .period { white-space: nowrap; }
 }
 
+.skill-group + .skill-group { margin-top: 1.35rem; }
+
+.skill-group-name {
+  margin-bottom: 0.55rem;
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
 .skills { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 
 .skills li {
@@ -628,6 +647,20 @@ a { color: inherit; }
   color: var(--muted);
   font-size: 0.92rem;
 }
+
+.cta-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.15rem;
+  margin-top: 0.55rem;
+}
+
+.cta-links a {
+  color: var(--body);
+  text-decoration: none;
+}
+
+.cta-links a:hover { color: var(--violet); }
 
 .actions {
   display: flex;

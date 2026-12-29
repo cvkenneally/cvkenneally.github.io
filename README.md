@@ -34,4 +34,4 @@ After the workflow runs, the site is available at **https://cvkenneally.github.i
 
 ## Editing resume content
 
-Update `src/data/resume.js` to change your name, contact info, experience, education, and skills. The rest of the site will reflect those changes.
+Update `src/data/resume.js` to change your name, contact info, summary, experience, education, and skills. The production build prerenders that content into HTML and also writes `resume.txt`, `resume.json`, and `llms.txt` so resume screeners can read it without JavaScript.
